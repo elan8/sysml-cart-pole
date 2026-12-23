@@ -1,0 +1,19 @@
+import std.Io
+import std.Text
+
+module Trace {
+    public header, row
+
+    fn header() -> Bool {
+        return Io.println("tick,x,theta,force,next_x,next_theta")
+    }
+
+    fn row(tick: I64, x: F64, theta: F64, force: F64, next_x: F64, next_theta: F64) -> Bool {
+        line = Text.format_i64(tick)
+        line = Text.concat(Text.concat(line, ","), Text.format_f64(x))
+        line = Text.concat(Text.concat(line, ","), Text.format_f64(theta))
+        line = Text.concat(Text.concat(line, ","), Text.format_f64(force))
+        line = Text.concat(Text.concat(line, ","), Text.format_f64(next_x))
+        return Io.println(Text.concat(Text.concat(line, ","), Text.format_f64(next_theta)))
+    }
+}

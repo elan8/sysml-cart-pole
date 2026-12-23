@@ -1,0 +1,33 @@
+import std.Math
+
+module Balance {
+    public Controller, State, Input, init, step, force
+
+    // Discrete LQR: u = -K x, with K = [-2.83, -4.18, -39.57, -9.90].
+    // The stored gains are -K, so a positive lean produces a positive force.
+    // State order: cart position (m), cart speed (m/s), pole angle (rad), pole rate (rad/s).
+    const K_X = 2.83266977
+    const K_V = 4.17703222
+    const K_THETA = 39.57314185
+    const K_OMEGA = 9.90279597
+    const FORCE_LIMIT = 10.0
+
+    fn force(x: F64, x_dot: F64, theta: F64, theta_dot: F64) -> F64 {
+        command = K_X * x + K_V * x_dot + K_THETA * theta + K_OMEGA * theta_dot
+        return Math.clamp(command, -FORCE_LIMIT, FORCE_LIMIT)
+    }
+
+    block def Controller {
+        input x: F64
+        input x_dot: F64
+        input theta: F64
+        input theta_dot: F64
+        output force: F64
+
+        step {
+            force = Balance.force(x, x_dot, theta, theta_dot)
+        }
+    }
+
+    export block controller: Controller every 20 ms
+}

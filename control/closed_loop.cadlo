@@ -1,0 +1,135 @@
+import Balance
+import Trace
+import std.Blocks
+
+const TICKS = 250
+const DT = 0.02
+const SUBSTEPS = 4
+const LEAN = 0.20943951023931956
+
+const CART_MASS = 1.0
+const POLE_MASS = 0.1
+const HALF_LENGTH = 0.5
+const GRAVITY = 9.8
+
+struct PlantState {
+    x: F64
+    x_dot: F64
+    theta: F64
+    theta_dot: F64
+}
+
+fn plant_deriv(state: PlantState, force: F64) -> PlantState {
+    total = CART_MASS + POLE_MASS
+    polemass_length = POLE_MASS * HALF_LENGTH
+    costheta = cos(state.theta)
+    sintheta = sin(state.theta)
+    temp = (force + polemass_length * state.theta_dot * state.theta_dot * sintheta) / total
+    thetaacc = (GRAVITY * sintheta - costheta * temp) / (HALF_LENGTH * (4.0 / 3.0 - POLE_MASS * costheta * costheta / total))
+    xacc = temp - polemass_length * thetaacc * costheta / total
+    return PlantState(state.x_dot, xacc, state.theta_dot, thetaacc)
+}
+
+fn add_scaled(state: PlantState, deriv: PlantState, scale: F64) -> PlantState {
+    return PlantState(
+        state.x + scale * deriv.x,
+        state.x_dot + scale * deriv.x_dot,
+        state.theta + scale * deriv.theta,
+        state.theta_dot + scale * deriv.theta_dot
+    )
+}
+
+fn rk4(state: PlantState, force: F64, h: F64) -> PlantState {
+    k1 = plant_deriv(state, force)
+    k2 = plant_deriv(add_scaled(state, k1, 0.5 * h), force)
+    k3 = plant_deriv(add_scaled(state, k2, 0.5 * h), force)
+    k4 = plant_deriv(add_scaled(state, k3, h), force)
+    return PlantState(
+        state.x + (h / 6.0) * (k1.x + 2.0 * k2.x + 2.0 * k3.x + k4.x),
+        state.x_dot + (h / 6.0) * (k1.x_dot + 2.0 * k2.x_dot + 2.0 * k3.x_dot + k4.x_dot),
+        state.theta + (h / 6.0) * (k1.theta + 2.0 * k2.theta + 2.0 * k3.theta + k4.theta),
+        state.theta_dot + (h / 6.0) * (k1.theta_dot + 2.0 * k2.theta_dot + 2.0 * k3.theta_dot + k4.theta_dot)
+    )
+}
+
+fn plant_step(state: PlantState, force: F64) -> PlantState {
+    next = state
+    h = DT / 4.0
+    for i in 1:SUBSTEPS {
+        next = rk4(next, force, h)
+    }
+    return next
+}
+
+fn initial_plant() -> PlantState {
+    return PlantState(0.0, 0.0, LEAN, 0.0)
+}
+
+fn control_force(plant: PlantState) -> F64 {
+    return Balance.force(plant.x, plant.x_dot, plant.theta, plant.theta_dot)
+}
+
+fn main(args: List<String>) -> I64 {
+    if !Trace.header() {
+        return 1
+    }
+    plant = initial_plant()
+    for i in 1:TICKS {
+        force = control_force(plant)
+        next = plant_step(plant, force)
+        if !Trace.row(i - 1, plant.x, plant.theta, force, next.x, next.theta) {
+            return 1
+        }
+        plant = next
+    }
+    return 0
+}
+
+block def CartPolePlant {
+    input force: F64
+    output x: F64 = 0.0
+    output x_dot: F64 = 0.0
+    output theta: F64 = 0.20943951023931956
+    output theta_dot: F64 = 0.0
+    var state: PlantState = PlantState(0.0, 0.0, 0.20943951023931956, 0.0)
+
+    step {
+        state = plant_step(state, force)
+        x = state.x
+        x_dot = state.x_dot
+        theta = state.theta
+        theta_dot = state.theta_dot
+    }
+}
+
+test "balance controller recovers from a 12 degree lean" {
+    block controller: Balance.Controller
+    block plant: CartPolePlant
+
+    connect plant.x to controller.x
+    connect plant.x_dot to controller.x_dot
+    connect plant.theta to controller.theta
+    connect plant.theta_dot to controller.theta_dot
+    connect controller.force to plant.force
+
+    run every 20 ms for 5 s
+
+    assert always: plant.theta <= 0.2617993877991494
+    assert always: plant.theta >= -0.2617993877991494
+    assert always: plant.x <= 2.4
+    assert always: plant.x >= -2.4
+    assert always: controller.force <= 10.0
+    assert always: controller.force >= -10.0
+    assert at 4.98 s: plant.theta ~= 0.0 within 0.03490658503988659
+}
+
+test "open loop falls over" {
+    block plant: CartPolePlant
+    block zero: Blocks.Constant(value = 0.0)
+
+    connect zero.y to plant.force
+
+    run every 20 ms for 5 s
+
+    assert at 4.98 s: plant.theta > 0.2617993877991494
+}
