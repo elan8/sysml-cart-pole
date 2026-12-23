@@ -1,5 +1,10 @@
 # Cart-pole (SysML v2)
 
+> **Archived.** This was an early version of the cart-pole example, with a Cadlo closed loop only. The
+> maintained example, with Run42 verification against the Modelica plant and a Doc42 report, is the
+> `examples/cart-pole` folder of [Run42](https://github.com/elan8/run42-release), from its next release. This
+> repository is no longer updated.
+
 A cart on a rail with an inverted pendulum. The pole is unstable: leave it alone and it falls. A sampled controller reads cart position, cart speed, pole angle and pole rate, and pushes the cart so the pole stays upright.
 
 This repository is a worked example of [Run42](https://github.com/elan8/run42-release) and [Cadlo](https://github.com/cadlo-lang/cadlo) on one SysML v2 model. The model states the requirements. The plant equations live in Modelica. The balance controller is Cadlo. Verification asks whether a lean recovers without leaving the rail or exceeding the force limit.
